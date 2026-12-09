@@ -2,13 +2,13 @@
     "attempt": 1, 
     "jobs": {
         "one NeoC version": "success", 
-        "kit (linux/arm64)": "failure", 
         "kit (linux/amd64)": "failure", 
+        "kit (linux/arm64)": "failure", 
         "spec (aarch64-apple-darwin)": "success", 
         "spec (x86_64-apple-darwin)": "success"
     }, 
-    "commit": "4399421aa5dafe19290d687c25ecf8b38b26d991", 
-    "run_number": 3, 
+    "commit": "06ef120589d6d9a539993b537077765e62fa0449", 
+    "run_number": 4, 
     "platforms": {
         "arm64": {
             "coverage": {
@@ -27,8 +27,8 @@
             }
         }
     }, 
-    "run_id": 48281909042, 
+    "run_id": 48291641609, 
     "status": "failure", 
-    "runtime": "0.3.1", 
-    "date": "2026-12-09T10:30:57Z"
+    "runtime": "0.3.2", 
+    "date": "2026-12-09T11:27:59Z"
 }
