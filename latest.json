@@ -7,8 +7,8 @@
         "spec (aarch64-apple-darwin)": "success", 
         "spec (x86_64-apple-darwin)": "success"
     }, 
-    "commit": "06ef120589d6d9a539993b537077765e62fa0449", 
-    "run_number": 4, 
+    "commit": "6961404245e16c0b9949b7f444e2e8cf5cb78644", 
+    "run_number": 5, 
     "platforms": {
         "arm64": {
             "coverage": {
@@ -27,8 +27,8 @@
             }
         }
     }, 
-    "run_id": 48291641609, 
+    "run_id": 48409496162, 
     "status": "failure", 
-    "runtime": "0.3.2", 
-    "date": "2026-12-09T11:27:59Z"
+    "runtime": "0.3.3", 
+    "date": "2026-12-09T21:28:20Z"
 }
