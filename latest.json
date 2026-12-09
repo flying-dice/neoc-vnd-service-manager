@@ -1,0 +1,60 @@
+{
+    "attempt": 1, 
+    "jobs": {
+        "one NeoC version": "success", 
+        "spec (aarch64-apple-darwin)": "success", 
+        "kit (linux/arm64)": "failure", 
+        "kit (linux/amd64)": "failure", 
+        "spec (x86_64-apple-darwin)": "success"
+    }, 
+    "commit": "ecbc5c78b72e9e3ddac28e403261d9eec84aa37e", 
+    "run_number": 2, 
+    "platforms": {
+        "arm64": {
+            "coverage": {
+                "units": {
+                    "total": 2060, 
+                    "covered": 1416
+                }, 
+                "features": {
+                    "total": 2035, 
+                    "covered": 553
+                }
+            }, 
+            "timings": {
+                "start": 5.492500000000001, 
+                "configure": 8.884, 
+                "stop": 5.4855, 
+                "list_small": 111.03250000000001, 
+                "list_large": 8276.2, 
+                "get_small": 4.0905000000000005, 
+                "get_large": 24.596500000000002
+            }
+        }, 
+        "amd64": {
+            "coverage": {
+                "units": {
+                    "total": 2060, 
+                    "covered": 1416
+                }, 
+                "features": {
+                    "total": 2035, 
+                    "covered": 553
+                }
+            }, 
+            "timings": {
+                "start": 4.438000000000001, 
+                "configure": 6.973999999999999, 
+                "stop": 4.491, 
+                "list_small": 92.69850000000001, 
+                "list_large": 6564.5, 
+                "get_small": 4.09, 
+                "get_large": 5.683
+            }
+        }
+    }, 
+    "run_id": 48215656024, 
+    "status": "failure", 
+    "runtime": "0.3.0", 
+    "date": "2026-12-09T02:45:46Z"
+}
