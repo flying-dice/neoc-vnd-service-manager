@@ -1,24 +1,11 @@
 # service_manager for neoc
 
-[![Live CI status](https://github.com/flying-dice/neoc-vnd-service-manager/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/flying-dice/neoc-vnd-service-manager/actions/workflows/ci.yml)
-
-<a href="https://github.com/flying-dice/neoc-vnd-service-manager/actions/workflows/ci.yml">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/flying-dice/neoc-vnd-service-manager/metrics/dashboard.dark.svg">
-    <img alt="Module health: independent feature and unit coverage, platform validation and module benchmark history. See CI for details." src="https://raw.githubusercontent.com/flying-dice/neoc-vnd-service-manager/metrics/dashboard.light.svg" width="420">
-  </picture>
-</a>
-
-This repository serves the module health dashboard from its dedicated `metrics` branch, rendered by the pinned NeoC
-metrics reporter from the actual hosted CI snapshots. The shared native-module CI workflow updates it after each push or
-manual run on `main`; a measurement that CI could not collect is shown as unavailable. The CI badge above is live.
-
 The operating system's service manager as a native [neoc](https://github.com/flying-dice/neoc) module: list, inspect,
 register, start, stop, restart, change and remove a service on systemd (Linux), launchd (macOS) and the Windows Service
 Control Manager, through one API. It ships as a shared library (`neoc-service_manager.so`, `.dylib` on macOS), required
 through a Luau alias and granted by its library name, `service_manager`. Nothing is linked into neoc.
 
-It is the `vnd:service_manager` module of earlier neoc releases, ported to the native module ABI of NeoC v0.3.2: the
+It is the `vnd:service_manager` module of earlier neoc releases, ported to the native module ABI of NeoC v0.3.3: the
 same functions, options, `Service` shape and typed errors, over the same
 [`service-manager`](https://crates.io/crates/service-manager) crate and this module's own discovery and configuration
 where the crate has none. The old source is in this repository's history ([Recovered from history](#recovered-from-history)).
@@ -93,8 +80,8 @@ benchmarks run only against the mock.
 
 Nothing fetches a native module for its users: Lute's `lute pkg install` gets your source, not your library. Each release
 has one archive per machine, with a `.sha256` next to it. Download it once per machine, into a `native/` folder in your
-project. **No release of this native build is published yet**; the first will be tag `v0.1.0` (`Cargo.toml`'s version).
-Until then build it from source (below).
+project. Each version is a [GitHub Release](https://github.com/flying-dice/neoc-vnd-service-manager/releases) tagged `v<version>` (`Cargo.toml`'s version); set `v` below to one of
+them, or build it from source (below).
 
 | machine | `t` | `e` |
 |---|---|---|
@@ -117,7 +104,7 @@ Nothing is unpacked unless both downloads succeed and `shasum` prints `OK`. Alia
 `require("@service_manager")`, and grant it by its library name, in the project's `neoc.json`
 (`{ "allow": ["service_manager"] }`) or on the command line: `neoc run --allow service_manager main.luau`. The older
 bare-name lookup (`require("service_manager")` with `LUA_CPATH`) still works in v0.3.2 but is deprecated and retired
-after it. Don't commit `native/`. [NeoC's native-modules guide for v0.3.2](https://github.com/flying-dice/neoc/blob/v0.3.2/_docs/native-modules/neoc.md)
+after it. Don't commit `native/`. [NeoC's native-modules guide for v0.3.3](https://github.com/flying-dice/neoc/blob/v0.3.3/_docs/native-modules/neoc.md)
 has the rest.
 
 The archive's declarations, now at `native/types/service_manager.d.luau`, declare `require("service_manager")` only, so
@@ -152,7 +139,7 @@ Nothing was dropped: every function, method and option of the linked module is h
 ## Release
 
 Releases are built by [`release.yml`](.github/workflows/release.yml), NeoC's reusable `native-module-release.yml` at
-`v0.3.2`: for Linux x86-64 and arm64 and macOS arm64 and x86-64 it builds the library, checks it with that release's neoc,
+`v0.3.3`: for Linux x86-64 and arm64 and macOS arm64 and x86-64 it builds the library, checks it with that release's neoc,
 packages `neoc-service_manager-<version>-<target>.tar.gz` (the library, `types/service_manager.d.luau` and
 `manifest.json`) and its `.sha256`, specs each unpacked archive, and on a tag `v<version>` attaches them to the GitHub
 release.
@@ -170,7 +157,7 @@ Every check runs in the neoc module kit, the image of the NeoC version this modu
 root. It builds what it tests and writes reports to `bench/out/`:
 
 ```sh
-kit() { docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.2 "$@"; }
+kit() { docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.3 "$@"; }
 kit doctor --strict             # the pins and the DRY rules, as CI checks them; builds nothing
 kit spec --no-bench             # every feature against the built library, run by neoc
 kit spec                        # the bench against Lute, then every feature
@@ -210,9 +197,9 @@ module's functions on the mock; there is no floor bench for the wrapped crate, b
 
 ## NeoC version
 
-This module builds against NeoC v0.3.2, pinned in four places that the kit refuses to see differ: `neoc-module` and
-`neoc-module-spec` in `Cargo.toml` (`tag = "v0.3.2"`, locked in `Cargo.lock`), `ci.yml` (`native-module-ci.yml@v0.3.2`
-with `neoc: 0.3.2`), `release.yml` (`native-module-release.yml@v0.3.2` with `neoc: 0.3.2`) and the kit image (`:0.3.2`,
+This module builds against NeoC v0.3.3, pinned in four places that the kit refuses to see differ: `neoc-module` and
+`neoc-module-spec` in `Cargo.toml` (`tag = "v0.3.3"`, locked in `Cargo.lock`), `ci.yml` (`native-module-ci.yml@v0.3.3`
+with `neoc: 0.3.3`), `release.yml` (`native-module-release.yml@v0.3.3` with `neoc: 0.3.3`) and the kit image (`:0.3.3`,
 above). To move to a newer NeoC, change all of them together and run `cargo update -p neoc-module -p neoc-module-spec`,
 then regenerate the declarations and run every check. The `service-manager` crate is `0.11`, and the module is Rust
 edition 2024 (it uses `let` chains), so it needs Rust 1.88 or later; the kit's toolchain is 1.100.
