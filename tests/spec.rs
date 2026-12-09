@@ -23,5 +23,9 @@ fn run_script(world: &mut Spec, step: &Step) {
 fn main() {
     // SAFETY: nothing else has started: no thread reads the environment yet, and every neoc the spec runs inherits it.
     unsafe { std::env::set_var("NEOC_SERVICE_MANAGER", "mock") };
+    // NeoC's graphical (Miette) diagnostics wrap long lines, splitting the module path in the missing-module message
+    // (`neoc-` / `service_manager.so`) so the shared spec's exact-path assertion fails. Plain output keeps it whole.
+    // SAFETY: as above.
+    unsafe { std::env::set_var("NO_GRAPHICS", "1") };
     neoc_module_spec::run(env!("CARGO_MANIFEST_DIR"));
 }
