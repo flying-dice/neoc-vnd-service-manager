@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::service_manager::{Error, Patch, Spec};
+use crate::api::{Error, Patch, Spec};
 
 const MAX_LABEL: usize = 200;
 const MAX_TEXT: usize = 4096;
@@ -19,9 +19,13 @@ fn invalid(reason: String) -> Error {
 /// already): letters, digits and `_ . - @ :`, starting with a letter, a digit or `_` (so it can never be read as an
 /// option of a command).
 pub(super) fn label(label: &str) -> Result<(), Error> {
-    let first_ok = label.chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
-    let rest_ok =
-        label.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '@' | ':'));
+    let first_ok = label
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+    let rest_ok = label
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '@' | ':'));
     if label.is_empty() || label.len() > MAX_LABEL || !first_ok || !rest_ok {
         return Err(invalid(format!(
             "label {label:?} must be 1 to {MAX_LABEL} letters, digits or `_ . - @ :`, starting with a letter, a digit or `_`"
@@ -55,7 +59,9 @@ fn text(option: &str, value: &str) -> Result<(), Error> {
         )));
     }
     if value.len() > MAX_TEXT {
-        return Err(invalid(format!("option \"{option}\" holds text longer than {MAX_TEXT} bytes")));
+        return Err(invalid(format!(
+            "option \"{option}\" holds text longer than {MAX_TEXT} bytes"
+        )));
     }
     Ok(())
 }
@@ -64,18 +70,24 @@ fn program(value: &str) -> Result<(), Error> {
     text("program", value)?;
     let path = Path::new(value);
     if !path.is_absolute() {
-        return Err(invalid(format!("option \"program\" must be an absolute path, not {value:?}")));
+        return Err(invalid(format!(
+            "option \"program\" must be an absolute path, not {value:?}"
+        )));
     }
     let meta = std::fs::metadata(path)
         .map_err(|e| invalid(format!("option \"program\" {value:?} cannot be used: {e}")))?;
     if !meta.is_file() {
-        return Err(invalid(format!("option \"program\" {value:?} is not a file")));
+        return Err(invalid(format!(
+            "option \"program\" {value:?} is not a file"
+        )));
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         if meta.permissions().mode() & 0o111 == 0 {
-            return Err(invalid(format!("option \"program\" {value:?} is not executable")));
+            return Err(invalid(format!(
+                "option \"program\" {value:?} is not executable"
+            )));
         }
     }
     Ok(())
@@ -83,7 +95,9 @@ fn program(value: &str) -> Result<(), Error> {
 
 fn args(value: &[String]) -> Result<(), Error> {
     if value.len() > MAX_ITEMS {
-        return Err(invalid(format!("option \"args\" holds more than {MAX_ITEMS} entries")));
+        return Err(invalid(format!(
+            "option \"args\" holds more than {MAX_ITEMS} entries"
+        )));
     }
     value.iter().try_for_each(|arg| text("args", arg))
 }
@@ -101,11 +115,15 @@ fn directory(value: &str) -> Result<(), Error> {
 
 fn environment(value: &BTreeMap<String, String>) -> Result<(), Error> {
     if value.len() > MAX_ITEMS {
-        return Err(invalid(format!("option \"environment\" holds more than {MAX_ITEMS} entries")));
+        return Err(invalid(format!(
+            "option \"environment\" holds more than {MAX_ITEMS} entries"
+        )));
     }
     for (name, v) in value {
         let mut chars = name.chars();
-        let ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        let ok = chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
             && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
         if !ok {
             return Err(invalid(format!(
@@ -119,7 +137,9 @@ fn environment(value: &BTreeMap<String, String>) -> Result<(), Error> {
 
 fn delay(value: u32) -> Result<(), Error> {
     if value > MAX_DELAY_SECS {
-        return Err(invalid(format!("option \"restart_delay_secs\" must be at most {MAX_DELAY_SECS}")));
+        return Err(invalid(format!(
+            "option \"restart_delay_secs\" must be at most {MAX_DELAY_SECS}"
+        )));
     }
     Ok(())
 }
@@ -127,8 +147,16 @@ fn delay(value: u32) -> Result<(), Error> {
 fn user(value: &str) -> Result<(), Error> {
     let ok = !value.is_empty()
         && value.len() <= 64
-        && value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '\\' | '$'));
-    if ok { Ok(()) } else { Err(invalid(format!("option \"user\" {value:?} is not a user name"))) }
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '\\' | '$'));
+    if ok {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "option \"user\" {value:?} is not a user name"
+        )))
+    }
 }
 
 pub(super) fn spec(spec: &Spec) -> Result<(), Error> {

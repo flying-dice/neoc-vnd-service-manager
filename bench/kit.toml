@@ -1,0 +1,18 @@
+# The module kit's view of service_manager: benched under neoc against a Luau manager on Lute, over the in-memory manager
+# (`mock`) on both sides: no operating-system manager is ever asked. Paths are relative to this file.
+
+[module]
+name = "service_manager"   # the require and grant name
+path = ".."                # its cargo project
+
+[bench]                 # bench.lua, 8 trials (the kit's defaults)
+max_ratio = 1.5         # fail: more than 50% slower than the reference
+warn_ratio = 1.1        # warn: more than 10% slower
+
+[[reference]]
+name = "lute-luau-manager"
+kind = "lute"          # bench.lute.luau on the pinned Lute release (LUTE)
+# `list_small` and `get_small` are timed and reported but not gated: at 25 services they take microseconds, where the
+# fixed cost of crossing into native code and the Lua collector's pacing decide the ratio, not the module's work (the
+# same `get` is 1.7x the reference on 25 services and 0.9x on 2000). README, "Performance", says what was measured.
+gate = ["list_large", "get_large", "start", "stop", "configure"]

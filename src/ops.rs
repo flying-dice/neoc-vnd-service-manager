@@ -1,33 +1,17 @@
-//! The operations of a [`Manager`](super::service_manager::Manager), written once for every backend: the checks
+//! The operations of a [`Manager`](crate::api::Manager), written once for every backend: the checks
 //! that do not depend on the manager (a label, a spec, an option it does not keep, a service it does not have),
 //! and the answer a call gives (the service as it now is).
 
 use std::sync::Arc;
 
 use super::backend::Backend;
-use super::service_manager::{
-    Capabilities, Error, Level, Manager, Patch, Service, Spec, choice, shared_mock,
-};
 use super::validate;
+use crate::api::{Capabilities, Error, Level, Manager, Patch, Service, Spec, choice, shared_mock};
 
 pub(super) enum Control {
     Start,
     Stop,
     Restart,
-}
-
-/// Runs `job` on the blocking pool and waits for it: a manager call runs programs.
-pub(super) async fn blocking<F, R>(job: F) -> Result<R, Error>
-where
-    F: FnOnce() -> Result<R, Error> + Send + 'static,
-    R: Send + 'static,
-{
-    // Do nothing on the first poll: where Luau refuses the yield the call is dropped after it, and a job started
-    // now would change a service although the script was told the call failed (`std:fs` has the same rule).
-    tokio::task::yield_now().await;
-    tokio::task::spawn_blocking(job)
-        .await
-        .unwrap_or_else(|e| Err(Error::Other { reason: format!("the service manager job failed: {e}") }))
 }
 
 /// The manager `manager()` opens for a value of `NEOC_SERVICE_MANAGER` (`None` when it is not set).
@@ -37,7 +21,10 @@ pub(super) fn open(env_choice: Option<&str>, level: Option<Level>) -> Result<Man
         Some("mock") => return Ok(shared_mock()),
         Some(other) => {
             return Err(Error::InvalidInput {
-                reason: format!("{} is `{other}`: the one value it takes is `mock`", choice()),
+                reason: format!(
+                    "{} is `{other}`: the one value it takes is `mock`",
+                    choice()
+                ),
             });
         }
     }
@@ -64,7 +51,9 @@ fn native(level: Level) -> Result<Arc<dyn Backend>, Error> {
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn native(_level: Level) -> Result<Arc<dyn Backend>, Error> {
-    Err(Error::Unavailable { reason: "this platform has no service manager this module drives".to_owned() })
+    Err(Error::Unavailable {
+        reason: "this platform has no service manager this module drives".to_owned(),
+    })
 }
 
 pub(super) fn list(backend: &dyn Backend) -> Result<Vec<Service>, Error> {
@@ -81,7 +70,9 @@ pub(super) fn get(backend: &dyn Backend, label: &str) -> Result<Option<Service>,
 /// The service, which the manager must have.
 fn existing(backend: &dyn Backend, label: &str) -> Result<Service, Error> {
     validate::existing(label)?;
-    backend.get(label)?.ok_or_else(|| Error::NotFound { label: label.to_owned() })
+    backend.get(label)?.ok_or_else(|| Error::NotFound {
+        label: label.to_owned(),
+    })
 }
 
 /// Refuse the options that the manager does not keep, naming the first one.
@@ -108,7 +99,12 @@ fn supported(
 pub(super) fn install(backend: &dyn Backend, spec: Spec) -> Result<Service, Error> {
     validate::spec(&spec)?;
     let capabilities = backend.capabilities();
-    supported(&capabilities, &spec.supplied(), &capabilities.install_options, "install")?;
+    supported(
+        &capabilities,
+        &spec.supplied(),
+        &capabilities.install_options,
+        "install",
+    )?;
     if backend.get(&spec.label)?.is_some() {
         return Err(Error::AlreadyExists { label: spec.label });
     }
@@ -134,11 +130,20 @@ pub(super) fn control(backend: &dyn Backend, label: &str, what: Control) -> Resu
     existing(backend, label)
 }
 
-pub(super) fn configure(backend: &dyn Backend, label: &str, patch: Patch) -> Result<Service, Error> {
+pub(super) fn configure(
+    backend: &dyn Backend,
+    label: &str,
+    patch: Patch,
+) -> Result<Service, Error> {
     validate::existing(label)?;
     validate::patch(&patch)?;
     let capabilities = backend.capabilities();
-    supported(&capabilities, &patch.supplied(), &capabilities.configurable, "configure")?;
+    supported(
+        &capabilities,
+        &patch.supplied(),
+        &capabilities.configurable,
+        "configure",
+    )?;
     existing(backend, label)?;
     backend.configure(label, &patch)?;
     existing(backend, label)

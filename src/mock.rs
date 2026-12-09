@@ -5,12 +5,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use super::backend::Backend;
-use super::service_manager::{Capabilities, Error, Level, Patch, Restart, Seed, Service, Spec, State};
+use crate::api::{Capabilities, Error, Level, Patch, Restart, Seed, Service, Spec, State};
 
 /// Every option, so a script can be tried against it. Not `user`: the mock has no accounts, which also makes `user`
 /// the option a script can see refused as `unsupported`.
-const OPTIONS: [&str; 7] =
-    ["args", "description", "working_directory", "environment", "autostart", "restart", "restart_delay_secs"];
+const OPTIONS: [&str; 7] = [
+    "args",
+    "description",
+    "working_directory",
+    "environment",
+    "autostart",
+    "restart",
+    "restart_delay_secs",
+];
 
 #[derive(Default)]
 struct State_ {
@@ -44,7 +51,9 @@ fn service(label: &str) -> Service {
 
 impl Mock {
     pub(super) fn seeded(seeds: Vec<Seed>) -> Self {
-        let mock = Self { state: Mutex::new(State_::default()) };
+        let mock = Self {
+            state: Mutex::new(State_::default()),
+        };
         for seed in seeds {
             mock.seed(seed);
         }
@@ -75,7 +84,12 @@ impl Mock {
             true,
         );
         locked.locked = Some(true);
-        let mut broken = seed("mock-broken", "A service whose program exits at once", State::Failed, false);
+        let mut broken = seed(
+            "mock-broken",
+            "A service whose program exits at once",
+            State::Failed,
+            false,
+        );
         broken.broken = Some(true);
         Self::seeded(vec![
             seed("mock-nginx", "A web server", State::Running, true),
@@ -122,7 +136,11 @@ impl Mock {
 
     #[cfg(test)]
     pub(super) fn externally_removed(&self, label: &str) {
-        self.state.lock().expect("the mock's lock").services.remove(label);
+        self.state
+            .lock()
+            .expect("the mock's lock")
+            .services
+            .remove(label);
     }
 
     fn denied(state: &State_, label: &str, operation: &str) -> Result<(), Error> {
@@ -173,11 +191,24 @@ impl Backend for Mock {
     }
 
     fn list(&self) -> Result<Vec<Service>, Error> {
-        Ok(self.state.lock().expect("the mock's lock").services.values().cloned().collect())
+        Ok(self
+            .state
+            .lock()
+            .expect("the mock's lock")
+            .services
+            .values()
+            .cloned()
+            .collect())
     }
 
     fn get(&self, label: &str) -> Result<Option<Service>, Error> {
-        Ok(self.state.lock().expect("the mock's lock").services.get(label).cloned())
+        Ok(self
+            .state
+            .lock()
+            .expect("the mock's lock")
+            .services
+            .get(label)
+            .cloned())
     }
 
     fn install(&self, spec: &Spec) -> Result<(), Error> {
@@ -190,7 +221,11 @@ impl Backend for Mock {
         s.environment = spec.environment.clone();
         s.restart = spec.restart;
         s.restart_delay_secs = spec.restart_delay_secs;
-        self.state.lock().expect("the mock's lock").services.insert(spec.label.clone(), s);
+        self.state
+            .lock()
+            .expect("the mock's lock")
+            .services
+            .insert(spec.label.clone(), s);
         Ok(())
     }
 
@@ -240,7 +275,9 @@ impl Backend for Mock {
         let mut state = self.state.lock().expect("the mock's lock");
         Self::denied(&state, label, "configure")?;
         let Some(s) = state.services.get_mut(label) else {
-            return Err(Error::NotFound { label: label.to_owned() });
+            return Err(Error::NotFound {
+                label: label.to_owned(),
+            });
         };
         if let Some(v) = patch.autostart {
             s.autostart = Some(v);

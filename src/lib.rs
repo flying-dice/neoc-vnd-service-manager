@@ -1,8 +1,8 @@
-//! The operating system's service manager: `vnd:service_manager` (the `service-manager` crate, and this module's own
-//! discovery and configuration where the crate has none).
+//! The operating system's service manager: `require("@service_manager")` (the `service-manager` crate, and this
+//! module's own discovery and configuration where the crate has none).
 //!
 //! ```lua
-//! local sm = require("vnd:service_manager")
+//! local sm = require("@service_manager")
 //!
 //! local manager = assert(sm.manager())             -- systemd, launchd or the Windows Service Control Manager
 //! for _, service in assert(manager:list()) do
@@ -37,6 +37,15 @@
 //! Administrator, no polkit approval) the call fails with `permission_denied`. Listing and inspecting need less and
 //! usually work for anyone. Raising the rights of the host is a separate concern of the host.
 //!
+//! **Every call blocks.** A native module cannot yield, so a call returns when the manager has answered, and the
+//! other coroutines of the script do not run meanwhile. A real manager runs programs (`systemctl`, `launchctl`,
+//! `sc.exe`, PowerShell) and waits for them, so a call can take as long as they do; `restart` and `start` wait for
+//! the manager's own answer. Nothing runs in the background and nothing is kept between calls.
+//!
+//! A native module has the process's full power, so it is granted by its library name (`--allow service_manager`, or
+//! `{ "allow": ["service_manager"] }` in `neoc.json`): a script that holds the grant can register, remove and change
+//! services with whatever rights the host process has. Grant it to the apps that need it, and no others.
+//!
 //! Not here: on Windows a service's program must itself speak the service dispatcher protocol to be run by the
 //! Service Control Manager. This module registers and controls services; it does not run a program as one.
 //!
@@ -56,6 +65,8 @@
     clippy::return_self_not_must_use
 )]
 
+use neoc_module::mlua_ir;
+
 mod backend;
 // Every manager is compiled everywhere so its parsers are tested everywhere; each is constructed only on its own platform.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -68,20 +79,20 @@ mod validate;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "module")))]
+#[path = "lib_tests.rs"]
 mod tests;
 
-#[mlua_ir::module("vnd:service_manager")]
-pub mod service_manager {
+#[mlua_ir::module("service_manager")]
+pub mod api {
     use std::collections::BTreeMap;
     use std::sync::{Arc, OnceLock};
 
+    use super::{mlua_ir, ops};
+    use crate::backend::Backend;
+    use crate::mock::Mock;
     use mlua_ir::{LuaError, Object, Options, Shape};
     use serde::{Deserialize, Serialize};
-
-    use super::backend::Backend;
-    use super::mock::Mock;
-    use super::ops;
 
     /// The environment variable that makes `manager()` a mock manager (`mock` is its one value).
     const CHOICE: &str = "NEOC_SERVICE_MANAGER";
@@ -395,14 +406,16 @@ pub mod service_manager {
     /// With `NEOC_SERVICE_MANAGER=mock` in the environment it is the process's one mock manager instead, with a
     /// few services of "another program" in it (`mock-nginx`, `mock-cups`, `mock-locked`, `mock-broken`).
     ///
+    /// This example only refuses a bad option: opening the machine's manager would ask the real operating system,
+    /// and an example must not. Use `mock` to try a script.
+    ///
     /// ```luau
-    /// local manager = assert(service_manager.manager())
-    /// print(manager:capabilities().kind)
+    /// local ok, refused = pcall(service_manager.manager, { level = "galaxy" })
+    /// assert(not ok and string.find(tostring(refused), "level", 1, true))
     /// ```
-    #[host("Wait")]
-    pub async fn manager(options: Option<ManagerOptions>) -> Result<Manager, Error> {
+    pub fn manager(options: Option<ManagerOptions>) -> Result<Manager, Error> {
         let options = options.unwrap_or_default();
-        ops::blocking(move || ops::open(std::env::var(CHOICE).ok().as_deref(), options.level)).await
+        ops::open(std::env::var(CHOICE).ok().as_deref(), options.level)
     }
 
     /// A new mock manager, for tests: in memory, its own, and gone with the process. It starts with `seeds` as if
@@ -420,7 +433,9 @@ pub mod service_manager {
 
     pub(crate) fn shared_mock() -> Manager {
         static SHARED: OnceLock<Manager> = OnceLock::new();
-        SHARED.get_or_init(|| Manager::new(Arc::new(Mock::fixture()))).clone()
+        SHARED
+            .get_or_init(|| Manager::new(Arc::new(Mock::fixture())))
+            .clone()
     }
 
     pub(crate) fn choice() -> &'static str {
@@ -430,72 +445,121 @@ pub mod service_manager {
     #[mlua_ir::object]
     impl Manager {
         /// What this manager reports and changes.
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock()
+        /// local caps = manager:capabilities()
+        /// assert(caps.kind == "mock" and caps.level == "system")
+        /// assert(table.find(caps.install_options, "args") ~= nil and table.find(caps.install_options, "user") == nil)
+        /// ```
         pub fn capabilities(&self) -> Capabilities {
             self.inner.capabilities()
         }
 
         /// Every service the manager has registered, whoever registered it, by label. Asked of the operating
         /// system on every call.
-        #[host("Wait")]
-        pub async fn list(&self) -> Result<Vec<Service>, Error> {
-            let inner = self.inner.clone();
-            ops::blocking(move || ops::list(&*inner)).await
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock({ { label = "b" }, { label = "a", state = "running" } })
+        /// local services = assert(manager:list())
+        /// assert(#services == 2 and services[1].label == "a" and services[1].state == "running")
+        /// ```
+        pub fn list(&self) -> Result<Vec<Service>, Error> {
+            ops::list(&*self.inner)
         }
 
         /// One service as the manager has it now, or `(nil, nil)` when it has none by that label.
-        #[host("Wait")]
-        pub async fn get(&self, label: String) -> Result<Option<Service>, Error> {
-            let inner = self.inner.clone();
-            ops::blocking(move || ops::get(&*inner, &label)).await
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock({ { label = "nginx", description = "A web server" } })
+        /// assert(assert(manager:get("nginx")).description == "A web server")
+        /// local none, err = manager:get("absent")
+        /// assert(none == nil and err == nil)
+        /// ```
+        pub fn get(&self, label: String) -> Result<Option<Service>, Error> {
+            ops::get(&*self.inner, &label)
         }
 
         /// Register a new service and answer it as the manager now has it. It is not started. A label the manager
         /// has is `already_exists`; an option the manager does not keep is `unsupported`; a program that is not an
         /// absolute path of an executable file is `invalid_input`. Needs the rights of the level
         /// (`permission_denied` without them).
-        #[host("Wait")]
-        pub async fn install(&self, spec: Spec) -> Result<Service, Error> {
-            let inner = self.inner.clone();
-            ops::blocking(move || ops::install(&*inner, spec)).await
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock()
+        /// local service = assert(manager:install({ label = "app", program = "/bin/sh", autostart = true }))
+        /// assert(service.state == "stopped" and service.autostart == true)
+        /// local _, err = manager:install({ label = "app", program = "/bin/sh" })
+        /// assert(err ~= nil and err.kind == "already_exists")
+        /// ```
+        pub fn install(&self, spec: Spec) -> Result<Service, Error> {
+            ops::install(&*self.inner, spec)
         }
 
         /// Remove the registration of a service, whoever made it. The program it ran is left where it is. A
         /// service whose definition the manager keeps as part of the system (a vendor unit) is `unsupported`.
-        #[host("Wait")]
-        pub async fn uninstall(&self, label: String) -> Result<(), Error> {
-            let inner = self.inner.clone();
-            ops::blocking(move || ops::uninstall(&*inner, &label)).await
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock({ { label = "old" } })
+        /// assert(manager:uninstall("old"))
+        /// assert(manager:get("old") == nil)
+        /// local _, err = manager:uninstall("old")
+        /// assert(err ~= nil and err.kind == "not_found")
+        /// ```
+        pub fn uninstall(&self, label: String) -> Result<(), Error> {
+            ops::uninstall(&*self.inner, &label)
         }
 
         /// Start a service and answer it as it now is. A service that is running is started already.
-        #[host("Wait")]
-        pub async fn start(&self, label: String) -> Result<Service, Error> {
-            let inner = self.inner.clone();
-            ops::blocking(move || ops::control(&*inner, &label, ops::Control::Start)).await
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock({ { label = "app" }, { label = "bad", broken = true } })
+        /// assert(assert(manager:start("app")).state == "running")
+        /// local _, err = manager:start("bad")
+        /// assert(err ~= nil and err.kind == "failed")
+        /// ```
+        pub fn start(&self, label: String) -> Result<Service, Error> {
+            ops::control(&*self.inner, &label, ops::Control::Start)
         }
 
         /// Stop a service and answer it as it now is.
-        #[host("Wait")]
-        pub async fn stop(&self, label: String) -> Result<Service, Error> {
-            let inner = self.inner.clone();
-            ops::blocking(move || ops::control(&*inner, &label, ops::Control::Stop)).await
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock({ { label = "app", state = "running" }, { label = "kept", locked = true } })
+        /// assert(assert(manager:stop("app")).state == "stopped")
+        /// local _, err = manager:stop("kept")
+        /// assert(err ~= nil and err.kind == "permission_denied")
+        /// ```
+        pub fn stop(&self, label: String) -> Result<Service, Error> {
+            ops::control(&*self.inner, &label, ops::Control::Stop)
         }
 
         /// Stop a service and start it again, and answer it as it now is. Changes a manager applies on a start
         /// are applied by it.
-        #[host("Wait")]
-        pub async fn restart(&self, label: String) -> Result<Service, Error> {
-            let inner = self.inner.clone();
-            ops::blocking(move || ops::control(&*inner, &label, ops::Control::Restart)).await
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock({ { label = "app", state = "failed" } })
+        /// assert(assert(manager:restart("app")).state == "running")
+        /// ```
+        pub fn restart(&self, label: String) -> Result<Service, Error> {
+            ops::control(&*self.inner, &label, ops::Control::Restart)
         }
 
         /// Change what the manager keeps of a service, whoever registered it, and answer it as the manager now
         /// has it. Only the options given change; the rest of the definition, whatever the manager keeps in it, is
         /// left as it was. An option the manager cannot change is `unsupported` (see `capabilities`).
-        #[host("Wait")]
-        pub async fn configure(&self, label: String, patch: Patch) -> Result<Service, Error> {
-            let inner = self.inner.clone();
-            ops::blocking(move || ops::configure(&*inner, &label, patch)).await
+        ///
+        /// ```luau
+        /// local manager = service_manager.mock({ { label = "app", autostart = true, program = "/bin/app" } })
+        /// local changed = assert(manager:configure("app", { autostart = false, restart = "always" }))
+        /// assert(changed.autostart == false and changed.restart == "always" and changed.program == "/bin/app")
+        /// local _, err = manager:configure("app", {})
+        /// assert(err ~= nil and err.kind == "invalid_input")
+        /// ```
+        pub fn configure(&self, label: String, patch: Patch) -> Result<Service, Error> {
+            ops::configure(&*self.inner, &label, patch)
         }
     }
 }
+
+neoc_module::module!(service_manager, api);

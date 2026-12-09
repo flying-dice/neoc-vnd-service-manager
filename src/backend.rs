@@ -4,15 +4,15 @@
 use std::io;
 use std::process::{Command, Output, Stdio};
 
-use service_manager::{
-    RestartPolicy, ServiceInstallCtx, ServiceLabel, ServiceLevel, ServiceManager, ServiceManagerKind,
-    ServiceStartCtx, ServiceStopCtx, ServiceUninstallCtx,
+use svc::{
+    RestartPolicy, ServiceInstallCtx, ServiceLabel, ServiceLevel, ServiceManager,
+    ServiceManagerKind, ServiceStartCtx, ServiceStopCtx, ServiceUninstallCtx,
 };
 
-use super::service_manager::{Capabilities, Error, Level, Patch, Restart, Service, Spec};
+use crate::api::{Capabilities, Error, Level, Patch, Restart, Service, Spec};
 
-/// One service manager: the operating system's, or the in-memory one. Every call blocks (a real manager runs
-/// programs), so the module runs them on the blocking pool. A label has been checked before it gets here.
+/// One service manager: the operating system's, or the in-memory one. Every call blocks, as a native module's calls do (a real
+/// manager runs programs and waits for them). A label has been checked before it gets here.
 pub(super) trait Backend: Send + Sync {
     /// What this manager can report and change.
     fn capabilities(&self) -> Capabilities;
@@ -47,7 +47,11 @@ pub(super) fn run(program: &std::path::Path, args: &[&str]) -> Result<Output, Er
 /// The text a failed command said, trimmed: its standard error, or its output when that was empty.
 pub(super) fn said(output: &Output) -> String {
     let err = String::from_utf8_lossy(&output.stderr);
-    let text = if err.trim().is_empty() { String::from_utf8_lossy(&output.stdout) } else { err };
+    let text = if err.trim().is_empty() {
+        String::from_utf8_lossy(&output.stdout)
+    } else {
+        err
+    };
     text.trim().to_owned()
 }
 
@@ -67,33 +71,59 @@ pub(super) fn classify(operation: &str, label: Option<&str>, said: &str) -> Erro
         "requires administrator",
     ];
     if denied.iter().any(|p| lower.contains(p)) {
-        return Error::PermissionDenied { operation: operation.to_owned(), reason: said.to_owned() };
+        return Error::PermissionDenied {
+            operation: operation.to_owned(),
+            reason: said.to_owned(),
+        };
     }
-    let missing =
-        ["not found", "not loaded", "could not be found", "does not exist", "no such unit", "cannot find"];
+    let missing = [
+        "not found",
+        "not loaded",
+        "could not be found",
+        "does not exist",
+        "no such unit",
+        "cannot find",
+    ];
     if let Some(label) = label
         && missing.iter().any(|p| lower.contains(p))
     {
-        return Error::NotFound { label: label.to_owned() };
+        return Error::NotFound {
+            label: label.to_owned(),
+        };
     }
     Error::Failed {
         operation: operation.to_owned(),
-        reason: if said.is_empty() { "it failed without saying why".to_owned() } else { said.to_owned() },
+        reason: if said.is_empty() {
+            "it failed without saying why".to_owned()
+        } else {
+            said.to_owned()
+        },
     }
 }
 
 /// A command's failure as an error, or its output when it succeeded.
-pub(super) fn checked(operation: &str, label: Option<&str>, output: Output) -> Result<Output, Error> {
-    if output.status.success() { Ok(output) } else { Err(classify(operation, label, &said(&output))) }
+pub(super) fn checked(
+    operation: &str,
+    label: Option<&str>,
+    output: Output,
+) -> Result<Output, Error> {
+    if output.status.success() {
+        Ok(output)
+    } else {
+        Err(classify(operation, label, &said(&output)))
+    }
 }
 
 /// An operating-system error as one of this module's: refused, a program that is not there, or a failure.
 pub(super) fn io_error(operation: &str, error: &io::Error) -> Error {
     match error.kind() {
-        io::ErrorKind::PermissionDenied => {
-            Error::PermissionDenied { operation: operation.to_owned(), reason: error.to_string() }
-        }
-        io::ErrorKind::NotFound => Error::Unavailable { reason: format!("{operation}: {error}") },
+        io::ErrorKind::PermissionDenied => Error::PermissionDenied {
+            operation: operation.to_owned(),
+            reason: error.to_string(),
+        },
+        io::ErrorKind::NotFound => Error::Unavailable {
+            reason: format!("{operation}: {error}"),
+        },
         _ => classify(operation, None, &error.to_string()),
     }
 }
@@ -106,53 +136,88 @@ fn crate_manager(kind: ServiceManagerKind, level: Level) -> Result<Box<dyn Servi
         Level::System => ServiceLevel::System,
         Level::User => ServiceLevel::User,
     };
-    manager.set_level(level).map_err(|e| io_error("service_manager set_level", &e))?;
+    manager
+        .set_level(level)
+        .map_err(|e| io_error("service_manager set_level", &e))?;
     Ok(manager)
 }
 
 fn crate_label(label: &str) -> ServiceLabel {
     // the label is the manager's own name for the service: kept whole, never split on its dots
-    ServiceLabel { qualifier: None, organization: None, application: label.to_owned() }
+    ServiceLabel {
+        qualifier: None,
+        organization: None,
+        application: label.to_owned(),
+    }
 }
 
-pub(super) fn crate_install(kind: ServiceManagerKind, level: Level, spec: &Spec) -> Result<(), Error> {
+pub(super) fn crate_install(
+    kind: ServiceManagerKind,
+    level: Level,
+    spec: &Spec,
+) -> Result<(), Error> {
     let manager = crate_manager(kind, level)?;
     let restart_policy = match (spec.restart, spec.restart_delay_secs) {
         (None, None) => RestartPolicy::default(),
         (Some(Restart::Never), _) => RestartPolicy::Never,
         (Some(Restart::Always), delay_secs) => RestartPolicy::Always { delay_secs },
-        (Some(Restart::OnFailure) | None, delay_secs) => {
-            RestartPolicy::OnFailure { delay_secs, max_retries: None, reset_after_secs: None }
-        }
+        (Some(Restart::OnFailure) | None, delay_secs) => RestartPolicy::OnFailure {
+            delay_secs,
+            max_retries: None,
+            reset_after_secs: None,
+        },
     };
     let ctx = ServiceInstallCtx {
         label: crate_label(&spec.label),
         program: spec.program.clone().into(),
-        args: spec.args.clone().unwrap_or_default().into_iter().map(Into::into).collect(),
+        args: spec
+            .args
+            .clone()
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect(),
         contents: None,
         username: spec.user.clone(),
         working_directory: spec.working_directory.clone().map(Into::into),
-        environment: spec.environment.clone().map(|env| env.into_iter().collect()),
+        environment: spec
+            .environment
+            .clone()
+            .map(|env| env.into_iter().collect()),
         autostart: spec.autostart.unwrap_or(false),
         restart_policy,
     };
     manager.install(ctx).map_err(|e| io_error("install", &e))
 }
 
-pub(super) fn crate_uninstall(kind: ServiceManagerKind, level: Level, label: &str) -> Result<(), Error> {
+pub(super) fn crate_uninstall(
+    kind: ServiceManagerKind,
+    level: Level,
+    label: &str,
+) -> Result<(), Error> {
     crate_manager(kind, level)?
-        .uninstall(ServiceUninstallCtx { label: crate_label(label) })
+        .uninstall(ServiceUninstallCtx {
+            label: crate_label(label),
+        })
         .map_err(|e| io_error("uninstall", &e))
 }
 
-pub(super) fn crate_start(kind: ServiceManagerKind, level: Level, label: &str) -> Result<(), Error> {
+pub(super) fn crate_start(
+    kind: ServiceManagerKind,
+    level: Level,
+    label: &str,
+) -> Result<(), Error> {
     crate_manager(kind, level)?
-        .start(ServiceStartCtx { label: crate_label(label) })
+        .start(ServiceStartCtx {
+            label: crate_label(label),
+        })
         .map_err(|e| io_error("start", &e))
 }
 
 pub(super) fn crate_stop(kind: ServiceManagerKind, level: Level, label: &str) -> Result<(), Error> {
     crate_manager(kind, level)?
-        .stop(ServiceStopCtx { label: crate_label(label) })
+        .stop(ServiceStopCtx {
+            label: crate_label(label),
+        })
         .map_err(|e| io_error("stop", &e))
 }

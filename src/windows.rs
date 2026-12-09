@@ -11,10 +11,12 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
-use service_manager::ServiceManagerKind;
+use svc::ServiceManagerKind;
 
-use super::backend::{Backend, checked, crate_install, crate_start, crate_stop, crate_uninstall, run};
-use super::service_manager::{Capabilities, Error, Level, Patch, Service, Spec, State};
+use super::backend::{
+    Backend, checked, crate_install, crate_start, crate_stop, crate_uninstall, run,
+};
+use crate::api::{Capabilities, Error, Level, Patch, Service, Spec, State};
 
 /// Every script stops at its first error (`Stop`): a query that failed is an error, never an empty answer.
 const LIST: &str = "$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Service | Select-Object Name,Description,State,StartMode,PathName,StartName,ExitCode | ConvertTo-Json -Compress";
@@ -51,17 +53,23 @@ impl Windows {
         if level == Level::User {
             return Err(Error::Unsupported {
                 option: Some("level".to_owned()),
-                reason: "Windows has the system level only: services belong to the machine".to_owned(),
+                reason: "Windows has the system level only: services belong to the machine"
+                    .to_owned(),
             });
         }
-        Ok(Self { powershell: PathBuf::from("powershell.exe"), sc: PathBuf::from("sc.exe") })
+        Ok(Self {
+            powershell: PathBuf::from("powershell.exe"),
+            sc: PathBuf::from("sc.exe"),
+        })
     }
 
     fn query(&self, script: &str, label: Option<&str>) -> Result<Vec<Service>, Error> {
         let mut command = std::process::Command::new(&self.powershell);
         command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
         if let Some(label) = label {
-            command.env("NEOC_SERVICE", label).env("NEOC_SERVICE_WQL", wql_literal(label));
+            command
+                .env("NEOC_SERVICE", label)
+                .env("NEOC_SERVICE_WQL", wql_literal(label));
         }
         let output = command
             .stdin(std::process::Stdio::null())
@@ -104,7 +112,10 @@ fn service_from(cim: Cim) -> Service {
         label: cim.name,
         description: cim.description.filter(|d| !d.is_empty()),
         state: if failed { State::Failed } else { state },
-        state_detail: cim.exit_code.filter(|c| *c != 0).map(|c| format!("exit code {c}")),
+        state_detail: cim
+            .exit_code
+            .filter(|c| *c != 0)
+            .map(|c| format!("exit code {c}")),
         autostart: match cim.start_mode.as_deref() {
             Some("Auto") => Some(true),
             Some("Manual" | "Disabled") => Some(false),
@@ -130,7 +141,14 @@ impl Backend for Windows {
             level: Level::System,
             install_options: names(&["args", "autostart", "user"]),
             configurable: names(&["autostart", "description"]),
-            reported: names(&["description", "state", "state_detail", "autostart", "command_line", "user"]),
+            reported: names(&[
+                "description",
+                "state",
+                "state_detail",
+                "autostart",
+                "command_line",
+                "user",
+            ]),
         }
     }
 
@@ -168,66 +186,32 @@ impl Backend for Windows {
             .args(["-NoProfile", "-NonInteractive", "-Command", RESTART])
             .env("NEOC_SERVICE", label)
             .stdin(std::process::Stdio::null());
-        let output = command.output().map_err(|e| super::backend::io_error("powershell.exe", &e))?;
+        let output = command
+            .output()
+            .map_err(|e| super::backend::io_error("powershell.exe", &e))?;
         checked("restart", Some(label), output).map(|_| ())
     }
 
     fn configure(&self, label: &str, patch: &Patch) -> Result<(), Error> {
         if let Some(autostart) = patch.autostart {
             let mode = if autostart { "auto" } else { "demand" };
-            checked("configure", Some(label), run(&self.sc, &["config", label, "start=", mode])?)?;
+            checked(
+                "configure",
+                Some(label),
+                run(&self.sc, &["config", label, "start=", mode])?,
+            )?;
         }
         if let Some(description) = &patch.description {
-            checked("configure", Some(label), run(&self.sc, &["description", label, description])?)?;
+            checked(
+                "configure",
+                Some(label),
+                run(&self.sc, &["description", label, description])?,
+            )?;
         }
         Ok(())
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_is_escaped_for_a_wql_string() {
-        assert_eq!(wql_literal("Spooler"), "Spooler");
-        assert_eq!(wql_literal("Bob's [Service]"), "Bob\\'s [Service]");
-        assert_eq!(wql_literal("a\\b' OR Name LIKE '%"), "a\\\\b\\' OR Name LIKE \\'%");
-    }
-
-    #[test]
-    fn the_scripts_stop_at_an_error_and_choose_one_exact_service() {
-        for script in [LIST, GET, RESTART] {
-            assert!(script.starts_with("$ErrorActionPreference = 'Stop';"), "{script}");
-        }
-        assert!(GET.contains("Where-Object { $_.Name -eq $env:NEOC_SERVICE }"));
-        assert!(RESTART.contains("-InputObject $s") && !RESTART.contains("-Name"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_failed_query_is_an_error_and_not_an_empty_answer() {
-        // `false` stands for a powershell that answers with a failure and nothing else
-        let windows = Windows { powershell: PathBuf::from("false"), sc: PathBuf::from("false") };
-        assert!(matches!(windows.get("Bob's Service"), Err(Error::Failed { .. })));
-        assert!(matches!(windows.list(), Err(Error::Failed { .. })));
-    }
-
-    #[test]
-    fn one_service_and_several_are_both_read() {
-        let one = r#"{"Name":"Spooler","Description":"Prints","State":"Running","StartMode":"Auto","PathName":"C:\\Windows\\spoolsv.exe","StartName":"LocalSystem","ExitCode":0}"#;
-        let services = parse_cim(one).expect("one");
-        assert_eq!(services.len(), 1);
-        assert_eq!(services[0].state, State::Running);
-        assert_eq!(services[0].autostart, Some(true));
-        assert_eq!(services[0].command_line.as_deref(), Some("C:\\Windows\\spoolsv.exe"));
-        let many = format!(
-            "[{one},{{\"Name\":\"Bits\",\"State\":\"Stopped\",\"StartMode\":\"Disabled\",\"ExitCode\":1067}}]"
-        );
-        let services = parse_cim(&many).expect("many");
-        assert_eq!(services[1].state, State::Failed);
-        assert_eq!(services[1].autostart, Some(false));
-        assert_eq!(services[1].state_detail.as_deref(), Some("exit code 1067"));
-        assert!(parse_cim("").expect("none").is_empty());
-    }
-}
+#[cfg(all(test, not(feature = "module")))]
+#[path = "windows_tests.rs"]
+mod tests;
