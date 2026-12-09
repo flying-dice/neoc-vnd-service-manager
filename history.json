@@ -1,6 +1,6 @@
 [
     {
-        "date": "2026-12-09T02:45:46Z", 
+        "attempt": 1, 
         "jobs": {
             "one NeoC version": "success", 
             "spec (aarch64-apple-darwin)": "success", 
@@ -8,18 +8,18 @@
             "kit (linux/amd64)": "failure", 
             "spec (x86_64-apple-darwin)": "success"
         }, 
-        "runtime": "0.3.0", 
+        "commit": "ecbc5c78b72e9e3ddac28e403261d9eec84aa37e", 
         "run_number": 2, 
         "platforms": {
             "arm64": {
                 "coverage": {
-                    "features": {
-                        "total": 2035, 
-                        "covered": 553
-                    }, 
                     "units": {
                         "total": 2060, 
                         "covered": 1416
+                    }, 
+                    "features": {
+                        "total": 2035, 
+                        "covered": 553
                     }
                 }, 
                 "timings": {
@@ -34,13 +34,13 @@
             }, 
             "amd64": {
                 "coverage": {
-                    "features": {
-                        "total": 2035, 
-                        "covered": 553
-                    }, 
                     "units": {
                         "total": 2060, 
                         "covered": 1416
+                    }, 
+                    "features": {
+                        "total": 2035, 
+                        "covered": 553
                     }
                 }, 
                 "timings": {
@@ -55,9 +55,9 @@
             }
         }, 
         "run_id": 48215656024, 
-        "attempt": 1, 
-        "commit": "ecbc5c78b72e9e3ddac28e403261d9eec84aa37e", 
-        "status": "failure"
+        "status": "failure", 
+        "runtime": "0.3.0", 
+        "date": "2026-12-09T02:45:46Z"
     },
     {
         "date": "2026-12-09T10:30:57Z", 
@@ -68,7 +68,7 @@
             "spec (aarch64-apple-darwin)": "success", 
             "spec (x86_64-apple-darwin)": "success"
         }, 
-        "commit": "4399421aa5dafe19290d687c25ecf8b38b26d991", 
+        "runtime": "0.3.1", 
         "run_number": 3, 
         "platforms": {
             "arm64": {
@@ -89,12 +89,12 @@
             }
         }, 
         "run_id": 48281909042, 
-        "status": "failure", 
-        "runtime": "0.3.1", 
-        "attempt": 1
+        "attempt": 1, 
+        "commit": "4399421aa5dafe19290d687c25ecf8b38b26d991", 
+        "status": "failure"
     },
     {
-        "attempt": 1, 
+        "date": "2026-12-09T11:27:59Z", 
         "jobs": {
             "one NeoC version": "success", 
             "kit (linux/amd64)": "failure", 
@@ -102,7 +102,7 @@
             "spec (aarch64-apple-darwin)": "success", 
             "spec (x86_64-apple-darwin)": "success"
         }, 
-        "runtime": "0.3.2", 
+        "commit": "06ef120589d6d9a539993b537077765e62fa0449", 
         "run_number": 4, 
         "platforms": {
             "arm64": {
@@ -123,9 +123,9 @@
             }
         }, 
         "run_id": 48291641609, 
-        "date": "2026-12-09T11:27:59Z", 
-        "commit": "06ef120589d6d9a539993b537077765e62fa0449", 
-        "status": "failure"
+        "status": "failure", 
+        "runtime": "0.3.2", 
+        "attempt": 1
     },
     {
         "attempt": 1, 
@@ -136,7 +136,7 @@
             "spec (aarch64-apple-darwin)": "success", 
             "spec (x86_64-apple-darwin)": "success"
         }, 
-        "commit": "6961404245e16c0b9949b7f444e2e8cf5cb78644", 
+        "runtime": "0.3.3", 
         "run_number": 5, 
         "platforms": {
             "arm64": {
@@ -157,8 +157,42 @@
             }
         }, 
         "run_id": 48409496162, 
+        "date": "2026-12-09T21:28:20Z", 
+        "commit": "6961404245e16c0b9949b7f444e2e8cf5cb78644", 
+        "status": "failure"
+    },
+    {
+        "attempt": 1, 
+        "jobs": {
+            "one NeoC version": "success", 
+            "kit (linux/amd64)": "failure", 
+            "kit (linux/arm64)": "failure", 
+            "spec (aarch64-apple-darwin)": "success", 
+            "spec (x86_64-apple-darwin)": "success"
+        }, 
+        "commit": "ffc85d9e689108b12874ec6041cfd516a4fa270c", 
+        "run_number": 6, 
+        "platforms": {
+            "arm64": {
+                "coverage": {
+
+                }, 
+                "timings": {
+
+                }
+            }, 
+            "amd64": {
+                "coverage": {
+
+                }, 
+                "timings": {
+
+                }
+            }
+        }, 
+        "run_id": 48429714250, 
         "status": "failure", 
         "runtime": "0.3.3", 
-        "date": "2026-12-09T21:28:20Z"
+        "date": "2026-12-09T23:21:47Z"
     }
 ]
