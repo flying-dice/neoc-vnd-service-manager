@@ -18,7 +18,7 @@ register, start, stop, restart, change and remove a service on systemd (Linux), 
 Control Manager, through one API. It ships as a shared library (`neoc-service_manager.so`, `.dylib` on macOS), required
 through a Luau alias and granted by its library name, `service_manager`. Nothing is linked into neoc.
 
-It is the `vnd:service_manager` module of earlier neoc releases, ported to the native module ABI of NeoC v0.3.1: the
+It is the `vnd:service_manager` module of earlier neoc releases, ported to the native module ABI of NeoC v0.3.2: the
 same functions, options, `Service` shape and typed errors, over the same
 [`service-manager`](https://crates.io/crates/service-manager) crate and this module's own discovery and configuration
 where the crate has none. The old source is in this repository's history ([Recovered from history](#recovered-from-history)).
@@ -65,7 +65,7 @@ raises.
 rights: it runs with the rights of the host process, and when the operating system refuses (no root, no Administrator,
 no polkit approval) the call fails with `permission_denied` and nothing was changed. Listing and inspecting need less.
 
-**Every call blocks.** A native module cannot yield (v0.3.1 native modules have no mlua `async`), so a call returns when
+**Every call blocks.** A native module cannot yield (v0.3.2 native modules have no mlua `async`), so a call returns when
 the manager has answered and the script's other coroutines do not run meanwhile. A real manager runs programs
 (`systemctl`, `launchctl`, `sc.exe`, PowerShell) and waits for them, so a call takes as long as they do. The legacy module
 ran the same work on tokio's blocking pool and let a script wait; here the call itself waits. Nothing runs in the
@@ -116,8 +116,8 @@ Nothing is unpacked unless both downloads succeed and `shasum` prints `OK`. Alia
 `.luaurc` (`{ "aliases": { "service_manager": "./native/service_manager" } }`), require it as
 `require("@service_manager")`, and grant it by its library name, in the project's `neoc.json`
 (`{ "allow": ["service_manager"] }`) or on the command line: `neoc run --allow service_manager main.luau`. The older
-bare-name lookup (`require("service_manager")` with `LUA_CPATH`) still works in v0.3.1 but is deprecated and retired
-after it. Don't commit `native/`. [NeoC's native-modules guide for v0.3.1](https://github.com/flying-dice/neoc/blob/v0.3.1/_docs/native-modules/neoc.md)
+bare-name lookup (`require("service_manager")` with `LUA_CPATH`) still works in v0.3.2 but is deprecated and retired
+after it. Don't commit `native/`. [NeoC's native-modules guide for v0.3.2](https://github.com/flying-dice/neoc/blob/v0.3.2/_docs/native-modules/neoc.md)
 has the rest.
 
 The archive's declarations, now at `native/types/service_manager.d.luau`, declare `require("service_manager")` only, so
@@ -152,7 +152,7 @@ Nothing was dropped: every function, method and option of the linked module is h
 ## Release
 
 Releases are built by [`release.yml`](.github/workflows/release.yml), NeoC's reusable `native-module-release.yml` at
-`v0.3.1`: for Linux x86-64 and arm64 and macOS arm64 and x86-64 it builds the library, checks it with that release's neoc,
+`v0.3.2`: for Linux x86-64 and arm64 and macOS arm64 and x86-64 it builds the library, checks it with that release's neoc,
 packages `neoc-service_manager-<version>-<target>.tar.gz` (the library, `types/service_manager.d.luau` and
 `manifest.json`) and its `.sha256`, specs each unpacked archive, and on a tag `v<version>` attaches them to the GitHub
 release.
@@ -170,7 +170,7 @@ Every check runs in the neoc module kit, the image of the NeoC version this modu
 root. It builds what it tests and writes reports to `bench/out/`:
 
 ```sh
-kit() { docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.1 "$@"; }
+kit() { docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.2 "$@"; }
 kit doctor --strict             # the pins and the DRY rules, as CI checks them; builds nothing
 kit spec --no-bench             # every feature against the built library, run by neoc
 kit spec                        # the bench against Lute, then every feature
@@ -210,9 +210,9 @@ module's functions on the mock; there is no floor bench for the wrapped crate, b
 
 ## NeoC version
 
-This module builds against NeoC v0.3.1, pinned in four places that the kit refuses to see differ: `neoc-module` and
-`neoc-module-spec` in `Cargo.toml` (`tag = "v0.3.1"`, locked in `Cargo.lock`), `ci.yml` (`native-module-ci.yml@v0.3.1`
-with `neoc: 0.3.1`), `release.yml` (`native-module-release.yml@v0.3.1` with `neoc: 0.3.1`) and the kit image (`:0.3.1`,
+This module builds against NeoC v0.3.2, pinned in four places that the kit refuses to see differ: `neoc-module` and
+`neoc-module-spec` in `Cargo.toml` (`tag = "v0.3.2"`, locked in `Cargo.lock`), `ci.yml` (`native-module-ci.yml@v0.3.2`
+with `neoc: 0.3.2`), `release.yml` (`native-module-release.yml@v0.3.2` with `neoc: 0.3.2`) and the kit image (`:0.3.2`,
 above). To move to a newer NeoC, change all of them together and run `cargo update -p neoc-module -p neoc-module-spec`,
 then regenerate the declarations and run every check. The `service-manager` crate is `0.11`, and the module is Rust
 edition 2024 (it uses `let` chains), so it needs Rust 1.88 or later; the kit's toolchain is 1.100.
